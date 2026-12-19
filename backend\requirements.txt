@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+geoalchemy2
+psycopg2-binary
+python-dotenv
+python-multipart
+google-genai
+pydantic
+httpx
+pillow
