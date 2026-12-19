@@ -1,0 +1,7 @@
+.env
+backend/.env
+backend/uploads/
+node_modules/
+.next/
+__pycache__/
+.venv/
