@@ -532,13 +532,22 @@ export default function CitizenReportApp() {
               </div>
             )}
 
-            {/* Hidden Native Camera/Upload Input */}
+            {/* Visually-hidden file input (kept in DOM so .click() works across browsers) */}
             <input
               ref={fileInputRef}
               type="file"
               accept="image/*"
               onChange={handleFileChange}
-              className="hidden"
+              style={{
+                position: "absolute",
+                width: "1px",
+                height: "1px",
+                padding: 0,
+                margin: "-1px",
+                overflow: "hidden",
+                clip: "rect(0, 0, 0, 0)",
+                border: 0,
+              }}
             />
 
             {/* One-tap Camera Trigger / Preview */}
