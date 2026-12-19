@@ -14,7 +14,12 @@ DATABASE_URL = os.getenv(
     "sqlite:///./civiceye.db",
 )
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+# Force psycopg2 driver for PostgreSQL URLs that don't specify one
+# (SQLAlchemy 2.1+ defaults to psycopg v3 on Python 3.14, which we don't install)
+if DATABASE_URL.startswith("postgresql://") and "+" not in DATABASE_URL.split("://")[1]:
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
