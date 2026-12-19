@@ -1,7 +1,6 @@
 import mimetypes
 import os
 import sys
-import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,7 +21,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -32,7 +31,7 @@ if str(BASE_DIR) not in sys.path:
 
 load_dotenv(BASE_DIR / ".env")
 
-from database import get_db, init_db  # noqa: E402
+from database import ensure_db_initialized, get_db  # noqa: E402
 from models import Report  # noqa: E402
 from schemas import (  # noqa: E402
     DispatchRequest,
@@ -41,58 +40,56 @@ from schemas import (  # noqa: E402
     ResolveReportResponse,
 )
 from services.ai_triage import audit_proof_of_fix, triage_hazard_image  # noqa: E402
-from services.geo import find_nearby_open_report, reverse_geocode  # noqa: E402
-
-raw_upload_dir = os.getenv("UPLOAD_DIR", "./uploads")
-UPLOAD_DIR = Path(raw_upload_dir)
-if not UPLOAD_DIR.is_absolute():
-    UPLOAD_DIR = (BASE_DIR / UPLOAD_DIR).resolve()
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _detect_mime_and_ext(upload: UploadFile) -> tuple[str, str]:
-    filename = upload.filename or ""
-    ext = Path(filename).suffix.lower()
-    mime_type = upload.content_type
-    if not mime_type or mime_type == "application/octet-stream":
-        guessed_mime, _ = mimetypes.guess_type(filename)
-        mime_type = guessed_mime or "image/jpeg"
-    if not ext:
-        ext = mimetypes.guess_extension(mime_type) or ".jpg"
-    return mime_type, ext
-
-
-def _save_upload_bytes(image_bytes: bytes, ext: str) -> str:
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid.uuid4().hex}{ext}"
-    file_path = UPLOAD_DIR / filename
-    file_path.write_bytes(image_bytes)
-    return f"/uploads/{filename}"
+from services.geo import (  # noqa: E402
+    find_nearby_open_report,
+    make_point_geography,
+    reverse_geocode,
+)
+from services.images import decode_data_url, encode_image_to_data_url  # noqa: E402
+from services.seeding import seed_database_if_empty  # noqa: E402
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    init_db()
+    ensure_db_initialized()
     yield
 
 
 app = FastAPI(
     title="CivicEye API",
     description="AI-powered geo-tagged civic hazard triage and municipal routing API",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+# Mount /uploads only in local non-Vercel dev if the directory already exists
+if not os.getenv("VERCEL"):
+    local_upload_dir = (BASE_DIR / os.getenv("UPLOAD_DIR", "./uploads")).resolve()
+    if local_upload_dir.is_dir():
+        app.mount("/uploads", StaticFiles(directory=str(local_upload_dir)), name="uploads")
+
+
+def _load_before_image_bytes(before_image_url: str) -> tuple[bytes, str]:
+    if before_image_url.startswith("data:"):
+        return decode_data_url(before_image_url)
+
+    # Local fallback for legacy /uploads/... records in local development
+    if not os.getenv("VERCEL"):
+        local_upload_dir = (BASE_DIR / os.getenv("UPLOAD_DIR", "./uploads")).resolve()
+        candidate = (local_upload_dir / Path(before_image_url).name).resolve()
+        if candidate.is_file():
+            mime, _ = mimetypes.guess_type(str(candidate))
+            return candidate.read_bytes(), mime or "image/jpeg"
+
+    raise HTTPException(status_code=404, detail="Before image payload not found.")
 
 
 @app.get("/api/health")
@@ -110,6 +107,11 @@ def health_check(db: Session = Depends(get_db)):
     }
 
 
+@app.api_route("/api/seed", methods=["GET", "POST"])
+def seed_reports(db: Session = Depends(get_db)):
+    return seed_database_if_empty(db, reset=False)
+
+
 @app.post("/api/reports", response_model=ReportSubmissionResponse)
 async def create_report(
     response: Response,
@@ -119,20 +121,24 @@ async def create_report(
     address: Optional[str] = Form(default=None),
     db: Session = Depends(get_db),
 ):
-    image_bytes = await image.read()
-    if not image_bytes:
+    raw_bytes = await image.read()
+    if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
 
-    mime_type, ext = _detect_mime_and_ext(image)
-    triage = await run_in_threadpool(triage_hazard_image, image_bytes, mime_type)
+    try:
+        before_image_url, jpeg_bytes = await run_in_threadpool(
+            encode_image_to_data_url, raw_bytes, 1024, 75
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid or unreadable image file.") from exc
+
+    triage = await run_in_threadpool(triage_hazard_image, jpeg_bytes, "image/jpeg")
 
     if not triage.is_valid_hazard:
         raise HTTPException(
             status_code=422,
             detail=triage.rejection_reason or "Submitted image is not a valid civic hazard.",
         )
-
-    before_image_url = _save_upload_bytes(image_bytes, ext)
 
     existing = find_nearby_open_report(
         db=db,
@@ -187,6 +193,9 @@ def list_reports(
     status: Optional[str] = Query(default=None),
     department: Optional[str] = Query(default=None),
     category: Optional[str] = Query(default=None),
+    lat: Optional[float] = Query(default=None),
+    lng: Optional[float] = Query(default=None),
+    radius_km: Optional[float] = Query(default=None, gt=0),
     db: Session = Depends(get_db),
 ):
     query = db.query(Report)
@@ -197,6 +206,10 @@ def list_reports(
         query = query.filter(Report.department == department)
     if category:
         query = query.filter(Report.category == category)
+    if lat is not None and lng is not None:
+        radius_meters = (radius_km if radius_km is not None else 5.0) * 1000.0
+        point_geog = make_point_geography(lat, lng)
+        query = query.filter(func.ST_DWithin(Report.location, point_geog, radius_meters))
 
     return query.order_by(Report.severity_score.desc(), Report.updated_at.desc()).all()
 
@@ -233,27 +246,25 @@ async def resolve_report(
     if not report.before_image_url:
         raise HTTPException(status_code=400, detail="Report does not have a before image.")
 
-    before_path = (UPLOAD_DIR / Path(report.before_image_url).name).resolve()
-    if not before_path.is_file():
-        raise HTTPException(status_code=404, detail="Before image file not found on disk.")
+    before_bytes, before_mime = _load_before_image_bytes(report.before_image_url)
 
-    after_bytes = await after_image.read()
-    if not after_bytes:
+    raw_after_bytes = await after_image.read()
+    if not raw_after_bytes:
         raise HTTPException(status_code=400, detail="Uploaded after_image file is empty.")
 
-    after_mime, after_ext = _detect_mime_and_ext(after_image)
-    after_image_url = _save_upload_bytes(after_bytes, after_ext)
-
-    before_bytes = before_path.read_bytes()
-    before_mime, _ = mimetypes.guess_type(str(before_path))
-    before_mime = before_mime or "image/jpeg"
+    try:
+        after_image_url, after_jpeg_bytes = await run_in_threadpool(
+            encode_image_to_data_url, raw_after_bytes, 1024, 75
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid or unreadable after_image file.") from exc
 
     audit = await run_in_threadpool(
         audit_proof_of_fix,
         before_bytes,
         before_mime,
-        after_bytes,
-        after_mime,
+        after_jpeg_bytes,
+        "image/jpeg",
     )
 
     report.audit_note = audit.audit_note

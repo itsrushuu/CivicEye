@@ -4,29 +4,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
-  AlertTriangle,
+  AlertCircle,
   Camera,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Layers,
-  LayoutDashboard,
+  Check,
   Loader2,
-  MapPin,
-  Navigation,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Upload,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { ApiError, getImageUrl, submitReport } from "@/lib/api";
+import { compressImageFile } from "@/lib/image";
 import { NASHIK_PRESETS, type ReportSubmissionResponse } from "@/lib/types";
 
 const LocationPickerMap = dynamic(() => import("./LocationPickerMap"), {
   ssr: false,
   loading: () => (
-    <div className="h-48 w-full rounded-xl bg-slate-100 animate-pulse flex items-center justify-center text-xs text-slate-500">
+    <div className="h-44 w-full rounded-xl bg-slate-100 flex items-center justify-center text-xs text-[#94A3B8]">
       Loading map...
     </div>
   ),
@@ -45,14 +37,10 @@ const DEFAULT_COORDS = {
   lng: NASHIK_PRESETS[0].lng,
 };
 
-function getSeverityBadgeClass(score: number): string {
-  if (score >= 8) {
-    return "bg-red-100 text-red-700 border-red-200";
-  }
-  if (score >= 4) {
-    return "bg-amber-100 text-amber-800 border-amber-200";
-  }
-  return "bg-emerald-100 text-emerald-700 border-emerald-200";
+function getSeverityTagClass(score: number): string {
+  if (score >= 8) return "bg-red-50 text-red-700";
+  if (score >= 4) return "bg-amber-50 text-amber-700";
+  return "bg-emerald-50 text-emerald-700";
 }
 
 export default function CitizenReportApp() {
@@ -64,6 +52,7 @@ export default function CitizenReportApp() {
   const [gpsStatus, setGpsStatus] = useState<"detecting" | "live" | "manual">(
     "detecting"
   );
+  const [mounted, setMounted] = useState<boolean>(false);
   const [showAdjustLocation, setShowAdjustLocation] = useState<boolean>(false);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -107,12 +96,12 @@ export default function CitizenReportApp() {
       setGpsStatus("manual");
       setLatitude(DEFAULT_COORDS.lat);
       setLongitude(DEFAULT_COORDS.lng);
-      setAddress("College Road, Nashik (Default)");
+      setAddress("College Road, Nashik");
       return;
     }
 
     setGpsStatus("detecting");
-    setAddress("Locking GPS coordinates...");
+    setAddress("Locating GPS...");
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
@@ -127,13 +116,14 @@ export default function CitizenReportApp() {
         setGpsStatus("manual");
         setLatitude(DEFAULT_COORDS.lat);
         setLongitude(DEFAULT_COORDS.lng);
-        setAddress("College Road, Nashik (Fallback)");
+        setAddress("College Road, Nashik");
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
     );
   }, [resolveStreetAddress]);
 
   useEffect(() => {
+    setMounted(true);
     detectGps();
   }, [detectGps]);
 
@@ -183,8 +173,9 @@ export default function CitizenReportApp() {
     setSubmitError(null);
 
     try {
+      const compressedFile = await compressImageFile(selectedFile, 1200, 0.75);
       const formData = new FormData();
-      formData.append("image", selectedFile);
+      formData.append("image", compressedFile);
       formData.append("latitude", String(latitude));
       formData.append("longitude", String(longitude));
       if (address.trim()) {
@@ -220,400 +211,380 @@ export default function CitizenReportApp() {
   }, [submittedResult, previewUrl]);
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-slate-950 text-white border-b border-slate-800 px-4 py-3 shadow-sm">
-        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
-              <Sparkles className="h-5 w-5 text-sky-400" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-base font-bold tracking-tight leading-none">
-                CivicEye
-              </h1>
-              <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                AI Citizen Hazard Reporter
-              </p>
-            </div>
-          </div>
-
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col items-center">
+      <div className="w-full max-w-md mx-auto min-h-screen bg-white sm:my-6 sm:min-h-[calc(100vh-3rem)] sm:rounded-2xl sm:border sm:border-slate-200 flex flex-col overflow-hidden">
+        {/* Top Bar */}
+        <header className="h-14 px-5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+          <span className="text-[15px] font-semibold tracking-tight text-[#0F172A]">
+            CivicEye
+          </span>
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition shrink-0"
+            className="text-xs font-medium text-[#475569] hover:text-[#0F172A] transition-colors duration-150"
           >
-            <LayoutDashboard className="h-3.5 w-3.5 text-sky-400" />
-            <span>Command View</span>
+            Command View
           </Link>
-        </div>
+        </header>
 
-        {/* Live GPS Status Pill */}
-        <div className="max-w-lg mx-auto mt-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0 rounded-full bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs flex-1">
-            {gpsStatus === "detecting" ? (
-              <Loader2 className="h-3.5 w-3.5 text-sky-400 animate-spin shrink-0" />
-            ) : (
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${
-                  gpsStatus === "live" ? "bg-emerald-400" : "bg-amber-400"
-                }`}
-              />
-            )}
-            <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-            <span className="truncate text-slate-200 font-medium">{address}</span>
+        {/* Compact Location Strip */}
+        <div className="px-5 py-2.5 border-b border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                gpsStatus === "live"
+                  ? "bg-[#059669]"
+                  : gpsStatus === "manual"
+                  ? "bg-[#D97706]"
+                  : "bg-slate-400"
+              }`}
+            />
+            <span className="text-xs text-[#475569] truncate">{address}</span>
           </div>
 
           <button
             type="button"
             onClick={() => setShowAdjustLocation((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-sky-300 transition shrink-0"
+            className="text-xs font-medium text-[#0F172A] hover:text-[#475569] transition-colors duration-150 shrink-0"
           >
-            <Navigation className="h-3 w-3" />
-            <span>Adjust Location</span>
-            {showAdjustLocation ? (
-              <ChevronUp className="h-3 w-3" />
-            ) : (
-              <ChevronDown className="h-3 w-3" />
-            )}
+            {showAdjustLocation ? "Done" : "Edit"}
           </button>
         </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-lg mx-auto px-4 py-5 space-y-4">
-        {/* Adjust Location Drawer */}
-        {showAdjustLocation && (
-          <section className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Adjust Incident Location
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Drag the pin, tap the map, or pick a Nashik preset
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={detectGps}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>Re-lock GPS</span>
-              </button>
-            </div>
-
-            <LocationPickerMap
-              latitude={latitude}
-              longitude={longitude}
-              onChange={(lat, lng) => handleManualCoords(lat, lng)}
-            />
-
-            <div className="flex flex-wrap gap-1.5">
-              {NASHIK_PRESETS.map((preset) => (
+        {/* Main Content */}
+        <main className="flex-1 p-5 space-y-5 overflow-y-auto">
+          {/* Manual Location Drawer */}
+          {mounted && showAdjustLocation && (
+            <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-semibold tracking-tight text-[#0F172A]">
+                    Adjust Location
+                  </h2>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Drag the pin, tap the map, or choose a preset
+                  </p>
+                </div>
                 <button
-                  key={preset.label}
                   type="button"
-                  onClick={() =>
-                    handleManualCoords(preset.lat, preset.lng, preset.label)
-                  }
-                  className="rounded-full border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition"
+                  onClick={detectGps}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-[#475569] transition-colors duration-150 active:scale-[0.99]"
                 >
-                  {preset.label}
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Use GPS</span>
                 </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="space-y-1">
-                <span className="text-slate-500 font-medium">Latitude</span>
-                <input
-                  type="number"
-                  step="0.0001"
-                  value={latitude}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (!Number.isNaN(val)) handleManualCoords(val, longitude);
-                  }}
-                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono text-xs text-slate-800"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-slate-500 font-medium">Longitude</span>
-                <input
-                  type="number"
-                  step="0.0001"
-                  value={longitude}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (!Number.isNaN(val)) handleManualCoords(latitude, val);
-                  }}
-                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-mono text-xs text-slate-800"
-                />
-              </label>
-            </div>
-          </section>
-        )}
-
-        {/* Confirmation Card on Success */}
-        {submittedResult ? (
-          <section className="rounded-2xl bg-white border border-emerald-200 shadow-md overflow-hidden">
-            <div className="bg-emerald-600 text-white px-4 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5" />
-                <span className="font-semibold text-sm">
-                  Hazard Triaged &amp; Routed
-                </span>
-              </div>
-              <span className="font-mono font-bold text-sm bg-white/20 px-2.5 py-0.5 rounded-full">
-                {submittedResult.ticket_code}
-              </span>
-            </div>
-
-            <div className="p-4 space-y-4">
-              {/* Deduplication + Spam Badges */}
-              <div className="flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Spam Check: Verified Authentic
-                </span>
-
-                {submittedResult.merged ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-800">
-                    <Layers className="h-3.5 w-3.5" />
-                    Merged with existing cluster within 25m (
-                    {submittedResult.report_count} reports)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-semibold text-sky-700">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    New Ticket Created
-                  </span>
-                )}
               </div>
 
-              {/* Thumbnail + Title */}
-              <div className="flex gap-3 items-start">
-                {thumbnailSrc && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={thumbnailSrc}
-                    alt={submittedResult.title}
-                    className="h-24 w-24 rounded-xl object-cover border border-slate-200 shrink-0"
-                  />
-                )}
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h3 className="text-base font-bold text-slate-900 leading-snug">
-                    {submittedResult.title}
-                  </h3>
-                  <p className="text-xs text-slate-600 line-clamp-3">
-                    {submittedResult.description}
-                  </p>
-                </div>
-              </div>
+              <LocationPickerMap
+                latitude={latitude}
+                longitude={longitude}
+                onChange={(lat, lng) => handleManualCoords(lat, lng)}
+              />
 
-              {/* Category, Department, Severity */}
-              <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs">
-                <div>
-                  <p className="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">
-                    Category
-                  </p>
-                  <p className="font-semibold text-slate-800 mt-0.5">
-                    {submittedResult.category}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">
-                    Routed Department
-                  </p>
-                  <p className="font-semibold text-sky-700 mt-0.5">
-                    {submittedResult.department}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">
-                    Severity Score
-                  </p>
-                  <span
-                    className={`inline-flex items-center mt-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${getSeverityBadgeClass(
-                      submittedResult.severity_score
-                    )}`}
+              <div className="flex flex-wrap gap-1.5">
+                {NASHIK_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      handleManualCoords(preset.lat, preset.lng, preset.label)
+                    }
+                    className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-[#475569] transition-colors duration-150 active:scale-[0.99]"
                   >
-                    {submittedResult.severity_score} / 10
-                  </span>
-                </div>
-                <div>
-                  <p className="text-slate-400 uppercase tracking-wider text-[10px] font-semibold">
-                    Status
-                  </p>
-                  <span className="inline-flex items-center mt-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-800">
-                    {submittedResult.status}
-                  </span>
-                </div>
+                    {preset.label}
+                  </button>
+                ))}
               </div>
 
-              <button
-                type="button"
-                onClick={handleReportAnother}
-                className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3.5 text-sm transition shadow-sm"
-              >
-                Report Another Hazard
-              </button>
-            </div>
-          </section>
-        ) : (
-          /* Main Capture Card */
-          <section className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-base font-bold text-slate-900">
-                Snap &amp; Report a Civic Hazard
-              </h2>
-              <p className="text-xs text-slate-500">
-                Capture a clear photo of the road, utility, or sanitation issue.
-                Gemini Vision classifies severity and routes it automatically.
-              </p>
-            </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className="block text-[11px] font-medium text-[#94A3B8]">
+                    Latitude
+                  </span>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={latitude}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (!Number.isNaN(val)) handleManualCoords(val, longitude);
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-[#0F172A] focus:outline-none focus:border-slate-400"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[11px] font-medium text-[#94A3B8]">
+                    Longitude
+                  </span>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={longitude}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (!Number.isNaN(val)) handleManualCoords(latitude, val);
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums text-[#0F172A] focus:outline-none focus:border-slate-400"
+                  />
+                </label>
+              </div>
+            </section>
+          )}
 
-            {/* HTTP 422 AI Rejection Banner */}
-            {rejectionReason && (
-              <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 space-y-2.5">
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="text-sm font-bold text-red-800">
-                      Photo Rejected by AI Verification
-                    </p>
-                    <p className="text-xs text-red-700 leading-relaxed">
-                      {rejectionReason}
+          {/* Confirmation Digital Receipt */}
+          {submittedResult ? (
+            <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-[#F8FAFC]">
+                <div className="flex items-center gap-2">
+                  <span className="h-5 w-5 rounded-full bg-emerald-50 text-[#059669] flex items-center justify-center">
+                    <Check className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="text-xs font-semibold tracking-tight text-[#0F172A]">
+                    Report Recorded
+                  </span>
+                </div>
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#0F172A]">
+                  {submittedResult.ticket_code}
+                </span>
+              </div>
+
+              {/* Cluster / New Ticket Notice Bar */}
+              <div
+                className={`px-4 py-2 border-b border-slate-200 text-xs flex items-center justify-between ${
+                  submittedResult.merged
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-white text-[#475569]"
+                }`}
+              >
+                <span className="font-medium tabular-nums">
+                  {submittedResult.merged
+                    ? `Merged with existing cluster within 25m (${submittedResult.report_count} reports)`
+                    : "New Ticket Created"}
+                </span>
+                <span className="text-[11px] font-medium text-[#059669]">
+                  Verified Authentic
+                </span>
+              </div>
+
+              <div className="p-4 space-y-4">
+                <div className="flex gap-3 items-start">
+                  {thumbnailSrc && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={thumbnailSrc}
+                      alt={submittedResult.title}
+                      className="h-20 w-20 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h2 className="text-sm font-semibold tracking-tight text-[#0F172A] leading-snug">
+                      {submittedResult.title}
+                    </h2>
+                    <p className="text-xs text-[#475569] line-clamp-3 leading-relaxed">
+                      {submittedResult.description}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearSelectedPhoto();
-                    fileInputRef.current?.click();
-                  }}
-                  className="w-full rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold py-2 transition"
-                >
-                  Try Another Photo
-                </button>
+
+                {/* Two-Column Receipt Key-Value Grid */}
+                <div className="grid grid-cols-2 gap-x-4 gap-y-3 pt-3 border-t border-slate-100 text-xs">
+                  <div>
+                    <p className="text-[11px] font-medium text-[#94A3B8]">
+                      Category
+                    </p>
+                    <p className="font-medium text-[#0F172A] mt-0.5">
+                      {submittedResult.category}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#94A3B8]">
+                      Department
+                    </p>
+                    <p className="font-medium text-[#0F172A] mt-0.5">
+                      {submittedResult.department}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#94A3B8]">
+                      Severity
+                    </p>
+                    <span
+                      className={`inline-block mt-1 rounded px-2 py-0.5 text-[11px] font-semibold tabular-nums ${getSeverityTagClass(
+                        submittedResult.severity_score
+                      )}`}
+                    >
+                      {submittedResult.severity_score}/10
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[#94A3B8]">
+                      Status
+                    </p>
+                    <p className="font-medium text-[#0F172A] mt-1">
+                      {submittedResult.status}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={handleReportAnother}
+                    className="w-full rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold py-3 transition-colors duration-150 active:scale-[0.99]"
+                  >
+                    Report Another Hazard
+                  </button>
+                </div>
               </div>
-            )}
-
-            {/* Generic Error Banner */}
-            {submitError && (
-              <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700 flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{submitError}</span>
+            </section>
+          ) : (
+            /* Capture & Submission Form */
+            <div className="space-y-5">
+              <div className="space-y-1">
+                <h1 className="text-lg font-semibold tracking-tight text-[#0F172A]">
+                  Report a civic hazard
+                </h1>
+                <p className="text-xs text-[#475569] leading-relaxed">
+                  Capture a photo of a road, drainage, electrical, or sanitation
+                  issue for automated municipal routing.
+                </p>
               </div>
-            )}
 
-            {/* Hidden Native Camera/Upload Input */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handleFileChange}
-              className="hidden"
-            />
+              {/* HTTP 422 AI Rejection Banner */}
+              {rejectionReason && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="h-4 w-4 text-[#DC2626] shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-red-700">
+                        Photo rejected during verification
+                      </p>
+                      <p className="text-xs text-red-700/90 leading-relaxed">
+                        {rejectionReason}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearSelectedPhoto();
+                      fileInputRef.current?.click();
+                    }}
+                    className="w-full rounded-lg border border-red-200 bg-white hover:bg-red-50/50 text-red-700 text-xs font-semibold py-2 transition-colors duration-150 active:scale-[0.99]"
+                  >
+                    Try Another Photo
+                  </button>
+                </div>
+              )}
 
-            {/* One-tap Camera Trigger / Preview */}
-            {previewUrl ? (
-              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-950">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewUrl}
-                  alt="Hazard preview"
-                  className="w-full h-64 object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={clearSelectedPhoto}
-                  aria-label="Remove photo"
-                  className="absolute top-3 right-3 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white p-2 backdrop-blur-sm transition"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+              {/* Generic Submission Error */}
+              {submitError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 text-[#DC2626] shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              {/* Native Camera / Upload Input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              {/* Camera / Upload Viewfinder Zone */}
+              {previewUrl ? (
+                <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewUrl}
+                    alt="Selected hazard preview"
+                    className="w-full h-64 object-cover block"
+                  />
+                  <button
+                    type="button"
+                    onClick={clearSelectedPhoto}
+                    aria-label="Remove photo"
+                    className="absolute top-2.5 right-2.5 h-7 w-7 rounded-lg bg-white border border-slate-200 text-[#0F172A] hover:bg-slate-50 flex items-center justify-center transition-colors duration-150"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute bottom-2.5 right-2.5 rounded-lg bg-white border border-slate-200 px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-slate-50 transition-colors duration-150 active:scale-[0.99]"
+                  >
+                    Retake
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 hover:bg-white text-slate-900 px-3 py-1.5 text-xs font-semibold shadow-sm transition"
+                  className="w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100/70 transition-colors duration-150 active:scale-[0.99] py-12 px-6 flex flex-col items-center justify-center gap-2.5 text-center"
                 >
-                  <Camera className="h-3.5 w-3.5" />
-                  <span>Retake</span>
+                  <div className="h-10 w-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-[#0F172A]">
+                    <Camera className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-[#0F172A]">
+                      Tap to capture hazard
+                    </p>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      Camera or photo library
+                    </p>
+                  </div>
                 </button>
+              )}
+
+              {/* Quick Category Chips */}
+              <div className="space-y-2">
+                <p className="text-[11px] font-medium text-[#94A3B8]">
+                  Category hint (optional)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_HINTS.map((hint) => {
+                    const active = selectedHint === hint;
+                    return (
+                      <button
+                        key={hint}
+                        type="button"
+                        onClick={() => setSelectedHint(active ? null : hint)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors duration-150 active:scale-[0.99] ${
+                          active
+                            ? "bg-[#0F172A] text-white border-[#0F172A]"
+                            : "bg-white text-[#475569] border-slate-200 hover:border-slate-300 hover:text-[#0F172A]"
+                        }`}
+                      >
+                        {hint}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            ) : (
+
+              {/* Primary Submit Button */}
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full rounded-2xl border-2 border-dashed border-sky-300 bg-sky-50/70 hover:bg-sky-50 active:scale-[0.99] transition p-8 flex flex-col items-center justify-center text-center gap-3"
+                disabled={!selectedFile || submitting}
+                onClick={handleSubmit}
+                className="w-full rounded-xl bg-[#0F172A] hover:bg-[#1E293B] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold py-3.5 px-4 transition-colors duration-150 active:scale-[0.99] flex items-center justify-center gap-2"
               >
-                <div className="h-16 w-16 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-md shadow-sky-600/20">
-                  <Camera className="h-8 w-8" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-slate-900">
-                    Tap to Capture or Upload Hazard Photo
-                  </p>
-                  <p className="text-xs text-slate-500 flex items-center justify-center gap-1">
-                    <Upload className="h-3.5 w-3.5" />
-                    <span>Opens rear camera on mobile or file picker on desktop</span>
-                  </p>
-                </div>
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Verifying image...</span>
+                  </>
+                ) : (
+                  <span>Submit Report</span>
+                )}
               </button>
-            )}
-
-            {/* Quick-hint Chips */}
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Optional Quick Hint
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_HINTS.map((hint) => {
-                  const active = selectedHint === hint;
-                  return (
-                    <button
-                      key={hint}
-                      type="button"
-                      onClick={() => setSelectedHint(active ? null : hint)}
-                      className={`rounded-full px-3 py-1 text-xs font-medium border transition ${
-                        active
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      {hint}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
-
-            {/* Submit Button */}
-            <button
-              type="button"
-              disabled={!selectedFile || submitting}
-              onClick={handleSubmit}
-              className="w-full rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold py-4 px-4 text-sm shadow-md shadow-sky-600/20 disabled:shadow-none transition flex items-center justify-center gap-2"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Gemini Vision verifying hazard...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  <span>Submit Report (AI Triage)</span>
-                </>
-              )}
-            </button>
-          </section>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

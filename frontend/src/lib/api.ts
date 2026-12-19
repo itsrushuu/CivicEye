@@ -43,11 +43,21 @@ export async function fetchReports(filters?: {
   status?: string;
   department?: string;
   category?: string;
+  lat?: number;
+  lng?: number;
+  radius_km?: number;
 }): Promise<Report[]> {
   const params = new URLSearchParams();
   if (filters?.status) params.set("status", filters.status);
   if (filters?.department) params.set("department", filters.department);
   if (filters?.category) params.set("category", filters.category);
+  if (filters?.lat !== undefined && filters?.lng !== undefined) {
+    params.set("lat", String(filters.lat));
+    params.set("lng", String(filters.lng));
+    if (filters.radius_km !== undefined) {
+      params.set("radius_km", String(filters.radius_km));
+    }
+  }
 
   const query = params.toString();
   const res = await fetch(`${API_URL}/api/reports${query ? `?${query}` : ""}`, {

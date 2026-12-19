@@ -51,8 +51,8 @@ class Report(Base):
         server_default=text("'OPEN'"),
         index=True,
     )
-    before_image_url = Column(String(512), nullable=True)
-    after_image_url = Column(String(512), nullable=True)
+    before_image_url = Column(Text, nullable=True)
+    after_image_url = Column(Text, nullable=True)
     address = Column(String(512), nullable=True)
     latitude = Column(Double, nullable=False)
     longitude = Column(Double, nullable=False)

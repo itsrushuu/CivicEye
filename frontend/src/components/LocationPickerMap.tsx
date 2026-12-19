@@ -28,18 +28,16 @@ export default function LocationPickerMap({
       zoomControl: true,
     });
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
     }).addTo(map);
 
     const pinIcon = L.divIcon({
       className: "civiceye-draggable-pin",
-      html: `<div style="width:28px;height:28px;border-radius:9999px;background:#0284c7;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(15,23,42,0.45);display:flex;align-items:center;justify-content:center;">
-        <div style="width:8px;height:8px;border-radius:9999px;background:#ffffff;"></div>
-      </div>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 14],
+      html: `<div style="width:20px;height:20px;border-radius:9999px;background:#0F172A;border:2.5px solid #ffffff;box-shadow:0 1px 4px rgba(15,23,42,0.35);"></div>`,
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
     });
 
     const marker = L.marker([latitude, longitude], {
@@ -80,7 +78,7 @@ export default function LocationPickerMap({
   return (
     <div
       ref={containerRef}
-      className="h-48 w-full rounded-xl overflow-hidden border border-slate-200 z-0"
+      className="h-44 w-full rounded-xl overflow-hidden border border-slate-200 z-0"
     />
   );
 }

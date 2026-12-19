@@ -8,6 +8,14 @@ from sqlalchemy.orm import Session
 from models import Report
 
 
+def make_point_geography(lat: float, lng: float):
+    """Build a PostGIS Geography(Point, 4326) expression from WGS84 coordinates."""
+    return cast(
+        func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326),
+        Geography(geometry_type="POINT", srid=4326),
+    )
+
+
 def find_nearby_open_report(
     db: Session,
     category: str,
@@ -16,10 +24,7 @@ def find_nearby_open_report(
     radius_meters: float = 25.0,
 ) -> Optional[Report]:
     """Find an active (OPEN or DISPATCHED) report of the same category within radius_meters."""
-    point_geog = cast(
-        func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326),
-        Geography(geometry_type="POINT", srid=4326),
-    )
+    point_geog = make_point_geography(lat, lng)
     return (
         db.query(Report)
         .filter(
