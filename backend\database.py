@@ -30,4 +30,8 @@ def get_db():
 def init_db() -> None:
     import models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception:
+        # Don't crash on startup if the database isn't reachable yet
+        pass
